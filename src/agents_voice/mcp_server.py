@@ -7,7 +7,11 @@ from __future__ import annotations
 
 import json
 from typing import Optional
-from mcp.server.fastmcp import FastMCP
+try:
+    # Zero-dep stdlib shim (wave-24): preferred when agents-workspace>=0.3 is present.
+    from agents_workspace.mcpserve import MCPServer as FastMCP
+except ImportError:  # pragma: no cover - legacy fallback
+    from mcp.server.fastmcp import FastMCP
 
 from .config import PROVIDER_DEFAULTS, load_config
 from .engine import speak, stop

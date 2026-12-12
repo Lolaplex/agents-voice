@@ -116,6 +116,12 @@ def help_json() -> dict:
                 "mutating",
                 host_local=True,
             ),
+            "models": _cmd(
+                "agents-voice models [list|fetch] [tts-melo|tts-kokoro-en|all]",
+                "Local TTS pack registry — fetch pinned sherpa-onnx assets into models_dir",
+                "mutating",
+                host_local=True,
+            ),
         },
         "flags": ["--help-json"],
     }
@@ -136,7 +142,7 @@ def _build_parser() -> argparse.ArgumentParser:
     speak_p = subparsers.add_parser("speak", help="Speak text directly")
     speak_p.add_argument("text", nargs="+", help="The text to speak")
     speak_p.add_argument("--wait", action="store_true", help="Wait until audio finishes playing")
-    speak_p.add_argument("--provider", help="Override provider (openrouter, openai, gemini, elevenlabs, azure, custom)")
+    speak_p.add_argument("--provider", help="Override provider (openrouter, openai, gemini, elevenlabs, azure, custom, sherpa)")
     speak_p.add_argument("--model", help="Override model (e.g. openai/gpt-4o-mini-tts, elevenlabs/eleven-v4-turbo)")
     speak_p.add_argument("--voice", help="Override voice (e.g. marin, cedar, Kore, de-DE-Seraphina:DragonHDLatestNeural)")
 
@@ -186,6 +192,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # test
     subparsers.add_parser("test", help="Play a quick test speech sample")
+
+    # models (local TTS pack registry)
+    models_p = subparsers.add_parser("models", help="Local TTS pack registry (list/fetch)")
+    models_p.add_argument("action", nargs="?", choices=["list", "fetch"], default="list")
+    models_p.add_argument("pack", nargs="?", default="all", help="pack name or 'all'")
 
     return parser
 
@@ -255,6 +266,21 @@ def main() -> None:
         print("Spreche Testphrase...")
         res = speak("agents-voice ist bereit.", wait=True)
         print(res)
+    elif args.subcommand == "models":
+        import sys
+
+        from .config import load_config, resolve_models_dir
+        from .models import PACKS, fetch, list_packs
+
+        models = resolve_models_dir(load_config())
+        if args.action == "list":
+            print(json.dumps({"ok": True, "models_dir": str(models), "packs": list_packs(models)}, indent=2))
+        else:
+            names = list(PACKS) if args.pack == "all" else [args.pack]
+            out = {n: fetch(n, models) for n in names}
+            print(json.dumps(out, indent=2))
+            if not all(v.get("ok") for v in out.values()):
+                sys.exit(1)
     else:
         serve()
 

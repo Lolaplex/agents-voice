@@ -29,18 +29,29 @@ def _wav_bytes(samples, sample_rate: int) -> bytes:
     return buf.getvalue()
 
 
+_TTS_CACHE: dict = {}
+
+
 def _build_tts(pack: Path, name: str, models_dir: Path, num_threads: int = 4):
+    """Engine instances are cached per (pack, threads) — ONNX model load is
+    the dominant cost (~seconds); repeat invocations must not pay it."""
+    key = (name, str(pack), num_threads)
+    if key in _TTS_CACHE:
+        return _TTS_CACHE[key]
     import sherpa_onnx
 
     if name == "tts-zipvoice":
         voc = models_dir / "vocoder" / "vocos_24khz.onnx"
         lex_en = models_dir / "lexicon-en" / "lexicon-en-us.txt"
-        missing = [p for p in (voc,) if not p.is_file()]
+        missing = [p for p in (voc, lex_en) if not p.is_file()]
         if missing:
-            raise RuntimeError(f"zipvoice needs {missing} (agents-voice models fetch vocoder)")
-        lexicons = str(pack / "lexicon.txt")
-        if lex_en.is_file():
-            lexicons += f",{lex_en}"
+            # en-us lexicon is NOT optional: uncovered words tokenize to
+            # nothing and generate() returns a silent 0s wav — loud error
+            # instead of silent failure.
+            raise RuntimeError(
+                f"zipvoice needs {missing} (agents-voice models fetch vocoder lexicon-en)"
+            )
+        lexicons = f"{pack / 'lexicon.txt'},{lex_en}"
         cfg = sherpa_onnx.OfflineTtsConfig(
             model=sherpa_onnx.OfflineTtsModelConfig(
                 zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(
@@ -83,7 +94,8 @@ def _build_tts(pack: Path, name: str, models_dir: Path, num_threads: int = 4):
         )
     if not cfg.validate():
         raise RuntimeError(f"tts config invalid for pack {name} at {pack}")
-    return sherpa_onnx.OfflineTts(cfg)
+    _TTS_CACHE[key] = sherpa_onnx.OfflineTts(cfg)
+    return _TTS_CACHE[key]
 
 
 def synthesize_local(
@@ -94,11 +106,14 @@ def synthesize_local(
     speed: float = 1.0,
     num_threads: int = 4,
     voicepack: str = "",
+    num_steps: int = 4,
 ) -> bytes:
     """Synthesize text with a local sherpa pack; returns wav bytes.
 
     ``voicepack`` names a cached clone under <models_dir>/voicepacks/<name>
-    — only meaningful for zero-shot packs (tts-zipvoice).
+    — only meaningful for zero-shot packs (tts-zipvoice). ``num_steps`` is
+    the zipvoice decoder step count: ~linear cost, measured 2.1s@2 vs
+    3.6s@4 for a 7-word sentence with a 4.6s prompt on CPU.
     """
     try:
         import sherpa_onnx  # noqa: F401
@@ -125,8 +140,14 @@ def synthesize_local(
 
         prompt_text, prompt_samples, prompt_sr = resolve(models_dir, voicepack)
         audio = tts.generate(
-            text, prompt_text, prompt_samples.tolist(), prompt_sr, speed=speed, num_steps=4
+            text, prompt_text, prompt_samples, prompt_sr,
+            speed=speed, num_steps=num_steps,
         )
     else:
         audio = tts.generate(text, sid=sid, speed=speed)
+    if len(audio.samples) < audio.sample_rate // 4:
+        raise RuntimeError(
+            f"tts produced {len(audio.samples)} samples — lexicon miss or "
+            "empty text (zipvoice drops untokenizable words silently)"
+        )
     return _wav_bytes(audio.samples, audio.sample_rate)

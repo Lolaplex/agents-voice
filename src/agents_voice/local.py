@@ -32,6 +32,27 @@ def _wav_bytes(samples, sample_rate: int) -> bytes:
 _TTS_CACHE: dict = {}
 
 
+def _cache_path(
+    models_dir: Path, pack: str, sid: int, voicepack: str,
+    text: str, speed: float, num_steps: int,
+) -> Path:
+    """Synthesis wav cache — identical (pack, voice, text, speed, steps)
+    replays are byte-identical anyway (or near enough that regeneration
+    buys nothing), so repeated lines are ~free. Includes prompt file
+    fingerprints so editing prompt.txt/wav invalidates correctly."""
+    import hashlib
+
+    key = f"{pack}|{sid}|{voicepack}|{speed}|{num_steps}|{text}"
+    if voicepack:
+        d = models_dir / "voicepacks" / voicepack
+        for f in ("prompt.wav", "prompt.txt"):
+            p = d / f
+            if p.is_file():
+                st = p.stat()
+                key += f"|{f}:{st.st_size}:{st.st_mtime_ns}"
+    return models_dir / "tts-cache" / (hashlib.sha256(key.encode()).hexdigest() + ".wav")
+
+
 def _build_tts(pack: Path, name: str, models_dir: Path, num_threads: int = 4):
     """Engine instances are cached per (pack, threads) — ONNX model load is
     the dominant cost (~seconds); repeat invocations must not pay it."""
@@ -132,6 +153,9 @@ def synthesize_local(
             f"local tts pack {pack} missing files {missing} under {d} "
             f"(agents-voice models fetch {pack})"
         )
+    cached = _cache_path(models_dir, pack, sid, voicepack, text, speed, num_steps)
+    if cached.is_file():
+        return cached.read_bytes()
     tts = _build_tts(d, pack, models_dir, num_threads)
     if voicepack:
         if pack != "tts-zipvoice":
@@ -150,4 +174,10 @@ def synthesize_local(
             f"tts produced {len(audio.samples)} samples — lexicon miss or "
             "empty text (zipvoice drops untokenizable words silently)"
         )
-    return _wav_bytes(audio.samples, audio.sample_rate)
+    wav = _wav_bytes(audio.samples, audio.sample_rate)
+    try:
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        cached.write_bytes(wav)
+    except OSError:
+        pass  # cache is best-effort — a read-only models_dir must not break synth
+    return wav

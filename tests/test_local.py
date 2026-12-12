@@ -64,23 +64,21 @@ class TestSynthesizeLocalErrors(unittest.TestCase):
                 pass  # sherpa gate fires first on hosts without the engine
 
 
+def _mk_wav(path: Path, sr: int = 22050, n: int = 2205):
+    import numpy as np
+
+    samples = np.sin(np.linspace(0, 6.28, n)).astype(np.float32)
+    path.write_bytes(_wav_bytes(samples, sr))
+    return path
+
+
 class TestVoicepacks(unittest.TestCase):
-    def _mk_wav(self, path: Path, sr: int = 22050, n: int = 2205):
-        import io
-
-        import numpy as np
-
-        samples = np.sin(np.linspace(0, 6.28, n)).astype(np.float32)
-        data = _wav_bytes(samples, sr)
-        path.write_bytes(data)
-        return path
-
     def test_add_and_resolve_roundtrip(self):
         from agents_voice.voicepacks import add, list_packs, resolve
 
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            wav = self._mk_wav(root / "ref.wav")
+            wav = _mk_wav(root / "ref.wav")
             out = add(root, " My Voice ", wav, "hello world")
             self.assertTrue(out["ok"])
             self.assertEqual(out["name"], "my-voice")
@@ -97,7 +95,7 @@ class TestVoicepacks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self.assertFalse(add(root, "x", root / "missing.wav", "t")["ok"])
-            self.assertFalse(add(root, "x", self._mk_wav(root / "w.wav"), "  ")["ok"])
+            self.assertFalse(add(root, "x", _mk_wav(root / "w.wav"), "  ")["ok"])
 
     def test_resolve_incomplete_pack_is_loud(self):
         from agents_voice.voicepacks import resolve
@@ -114,6 +112,32 @@ class TestVoicepacks(unittest.TestCase):
                 self.assertIn("zero-shot", str(e))
             except RuntimeError:
                 pass  # sherpa/pack gate fires first — honest either way
+
+
+class TestSynthCache(unittest.TestCase):
+    def test_cache_key_invalidates_on_prompt_edit(self):
+        from agents_voice.local import _cache_path
+        from agents_voice.voicepacks import add
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wav = _mk_wav(root / "r.wav")
+            add(root, "vp", wav, "hello")
+            p1 = _cache_path(root, "tts-zipvoice", 0, "vp", "hi", 1.0, 4)
+            (root / "voicepacks" / "vp" / "prompt.txt").write_text("changed", encoding="utf-8")
+            p2 = _cache_path(root, "tts-zipvoice", 0, "vp", "hi", 1.0, 4)
+            self.assertNotEqual(p1, p2)
+
+    def test_cache_key_stable_and_text_sensitive(self):
+        from agents_voice.local import _cache_path
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            a = _cache_path(root, "tts-melo", 1, "", "hi", 1.0, 4)
+            b = _cache_path(root, "tts-melo", 1, "", "hi", 1.0, 4)
+            c = _cache_path(root, "tts-melo", 1, "", "bye", 1.0, 4)
+            self.assertEqual(a, b)
+            self.assertNotEqual(a, c)
 
 
 class TestWavBytes(unittest.TestCase):

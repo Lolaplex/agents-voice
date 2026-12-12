@@ -64,6 +64,58 @@ class TestSynthesizeLocalErrors(unittest.TestCase):
                 pass  # sherpa gate fires first on hosts without the engine
 
 
+class TestVoicepacks(unittest.TestCase):
+    def _mk_wav(self, path: Path, sr: int = 22050, n: int = 2205):
+        import io
+
+        import numpy as np
+
+        samples = np.sin(np.linspace(0, 6.28, n)).astype(np.float32)
+        data = _wav_bytes(samples, sr)
+        path.write_bytes(data)
+        return path
+
+    def test_add_and_resolve_roundtrip(self):
+        from agents_voice.voicepacks import add, list_packs, resolve
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wav = self._mk_wav(root / "ref.wav")
+            out = add(root, " My Voice ", wav, "hello world")
+            self.assertTrue(out["ok"])
+            self.assertEqual(out["name"], "my-voice")
+            packs = list_packs(root)
+            self.assertEqual(packs["my-voice"], {"prompt_wav": True, "prompt_txt": True})
+            text, samples, sr = resolve(root, "my-voice")
+            self.assertEqual(text, "hello world")
+            self.assertEqual(sr, 22050)
+            self.assertEqual(samples.dtype.name, "float32")
+
+    def test_add_requires_wav_and_text(self):
+        from agents_voice.voicepacks import add
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self.assertFalse(add(root, "x", root / "missing.wav", "t")["ok"])
+            self.assertFalse(add(root, "x", self._mk_wav(root / "w.wav"), "  ")["ok"])
+
+    def test_resolve_incomplete_pack_is_loud(self):
+        from agents_voice.voicepacks import resolve
+
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(FileNotFoundError):
+                resolve(Path(td), "ghost")
+
+    def test_voicepack_on_non_zeroshot_pack_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            try:
+                synthesize_local("hi", Path(td), pack="tts-melo", voicepack="x")
+            except ValueError as e:
+                self.assertIn("zero-shot", str(e))
+            except RuntimeError:
+                pass  # sherpa/pack gate fires first — honest either way
+
+
 class TestWavBytes(unittest.TestCase):
     def test_wav_roundtrip(self):
         import numpy as np

@@ -85,10 +85,13 @@ def synthesize(
                 "models_dir is not configured (agents-voice models fetch tts-melo)")
         try:
             sid = int(cfg.voice)
+            voicepack = ""
         except ValueError:
             sid = 0
+            voicepack = cfg.voice  # a cached clone name under voicepacks/
         audio = synthesize_local(
-            clean, models, pack=cfg.model or "tts-melo", sid=sid, speed=cfg.speed)
+            clean, models, pack=cfg.model or "tts-melo", sid=sid,
+            speed=cfg.speed, voicepack=voicepack)
     elif cfg.provider == "azure":
         audio = synthesize_azure(clean, cfg)
     elif cfg.provider == "gemini":

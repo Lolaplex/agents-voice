@@ -29,6 +29,27 @@ PACKS = {
         "required": ("model.onnx", "voices.bin", "tokens.txt", "espeak-ng-data"),
         "note": "kokoro en — higher-quality English; espeak data ships inside the pack",
     },
+    "tts-zipvoice": {
+        "url": f"{_GH}/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2",
+        "kind": "tarbz2",
+        "dest": "sherpa-onnx-zipvoice-distill-int8-zh-en-emilia",
+        "required": ("encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt", "lexicon.txt", "espeak-ng-data"),
+        "note": "zipvoice zh+en — zero-shot voice cloning from a cached prompt.wav+prompt.txt voicepack (no training)",
+    },
+    "vocoder": {
+        "url": f"{_GH}/vocoder-models/vocos_24khz.onnx",
+        "kind": "file",
+        "dest": "vocoder",
+        "required": ("vocos_24khz.onnx",),
+        "note": "vocos vocoder — required by tts-zipvoice",
+    },
+    "lexicon-en": {
+        "url": f"{_GH}/tts-models/lexicon-en-us.txt",
+        "kind": "file",
+        "dest": "lexicon-en",
+        "required": ("lexicon-en-us.txt",),
+        "note": "extra en-US lexicon — extends zipvoice coverage beyond the in-pack lexicon",
+    },
 }
 
 

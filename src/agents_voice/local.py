@@ -29,10 +29,32 @@ def _wav_bytes(samples, sample_rate: int) -> bytes:
     return buf.getvalue()
 
 
-def _build_tts(pack: Path, name: str, num_threads: int = 4):
+def _build_tts(pack: Path, name: str, models_dir: Path, num_threads: int = 4):
     import sherpa_onnx
 
-    if name == "tts-kokoro-en":
+    if name == "tts-zipvoice":
+        voc = models_dir / "vocoder" / "vocos_24khz.onnx"
+        lex_en = models_dir / "lexicon-en" / "lexicon-en-us.txt"
+        missing = [p for p in (voc,) if not p.is_file()]
+        if missing:
+            raise RuntimeError(f"zipvoice needs {missing} (agents-voice models fetch vocoder)")
+        lexicons = str(pack / "lexicon.txt")
+        if lex_en.is_file():
+            lexicons += f",{lex_en}"
+        cfg = sherpa_onnx.OfflineTtsConfig(
+            model=sherpa_onnx.OfflineTtsModelConfig(
+                zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(
+                    tokens=str(pack / "tokens.txt"),
+                    encoder=str(pack / "encoder.int8.onnx"),
+                    decoder=str(pack / "decoder.int8.onnx"),
+                    lexicon=lexicons,
+                    vocoder=str(voc),
+                ),
+                num_threads=num_threads,
+                provider="cpu",
+            )
+        )
+    elif name == "tts-kokoro-en":
         cfg = sherpa_onnx.OfflineTtsConfig(
             model=sherpa_onnx.OfflineTtsModelConfig(
                 kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(
@@ -71,8 +93,13 @@ def synthesize_local(
     sid: int = 0,
     speed: float = 1.0,
     num_threads: int = 4,
+    voicepack: str = "",
 ) -> bytes:
-    """Synthesize text with a local sherpa pack; returns wav bytes."""
+    """Synthesize text with a local sherpa pack; returns wav bytes.
+
+    ``voicepack`` names a cached clone under <models_dir>/voicepacks/<name>
+    — only meaningful for zero-shot packs (tts-zipvoice).
+    """
     try:
         import sherpa_onnx  # noqa: F401
     except ImportError:
@@ -82,6 +109,7 @@ def synthesize_local(
         )
     if pack not in PACKS:
         raise ValueError(f"unknown local tts pack {pack!r} — known: {sorted(PACKS)}")
+    models_dir = Path(models_dir)
     d = pack_dir(models_dir, pack)
     missing = [f for f in PACKS[pack]["required"] if not any(d.glob(f))]
     if missing:
@@ -89,6 +117,16 @@ def synthesize_local(
             f"local tts pack {pack} missing files {missing} under {d} "
             f"(agents-voice models fetch {pack})"
         )
-    tts = _build_tts(d, pack, num_threads)
-    audio = tts.generate(text, sid=sid, speed=speed)
+    tts = _build_tts(d, pack, models_dir, num_threads)
+    if voicepack:
+        if pack != "tts-zipvoice":
+            raise ValueError(f"voicepack cloning needs a zero-shot pack (tts-zipvoice), got {pack}")
+        from .voicepacks import resolve
+
+        prompt_text, prompt_samples, prompt_sr = resolve(models_dir, voicepack)
+        audio = tts.generate(
+            text, prompt_text, prompt_samples.tolist(), prompt_sr, speed=speed, num_steps=4
+        )
+    else:
+        audio = tts.generate(text, sid=sid, speed=speed)
     return _wav_bytes(audio.samples, audio.sample_rate)

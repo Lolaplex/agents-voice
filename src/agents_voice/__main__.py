@@ -117,8 +117,14 @@ def help_json() -> dict:
                 host_local=True,
             ),
             "models": _cmd(
-                "agents-voice models [list|fetch] [tts-melo|tts-kokoro-en|all]",
+                "agents-voice models [list|fetch] [tts-melo|tts-kokoro-en|tts-zipvoice|vocoder|lexicon-en|all]",
                 "Local TTS pack registry — fetch pinned sherpa-onnx assets into models_dir",
+                "mutating",
+                host_local=True,
+            ),
+            "voicepack": _cmd(
+                "agents-voice voicepack [list|add] [name] [wav] [--text TRANSCRIPT]",
+                "Cached voice clones — prompt.wav + prompt.txt per name (no training, zipvoice zero-shot)",
                 "mutating",
                 host_local=True,
             ),
@@ -197,6 +203,13 @@ def _build_parser() -> argparse.ArgumentParser:
     models_p = subparsers.add_parser("models", help="Local TTS pack registry (list/fetch)")
     models_p.add_argument("action", nargs="?", choices=["list", "fetch"], default="list")
     models_p.add_argument("pack", nargs="?", default="all", help="pack name or 'all'")
+
+    # voicepack (cached zero-shot voice clones)
+    vp_p = subparsers.add_parser("voicepack", help="Cached voice clones (prompt.wav + prompt.txt)")
+    vp_p.add_argument("action", nargs="?", choices=["list", "add"], default="list")
+    vp_p.add_argument("name", nargs="?", help="voicepack name")
+    vp_p.add_argument("wav", nargs="?", help="reference wav for 'add'")
+    vp_p.add_argument("--text", help="exact transcript of the reference wav (required for 'add')")
 
     return parser
 
@@ -280,6 +293,23 @@ def main() -> None:
             out = {n: fetch(n, models) for n in names}
             print(json.dumps(out, indent=2))
             if not all(v.get("ok") for v in out.values()):
+                sys.exit(1)
+    elif args.subcommand == "voicepack":
+        import sys
+
+        from .config import load_config, resolve_models_dir
+        from .voicepacks import add, list_packs
+
+        models = resolve_models_dir(load_config())
+        if args.action == "list":
+            print(json.dumps({"ok": True, "voicepacks": list_packs(models)}, indent=2))
+        else:
+            if not args.name or not args.wav:
+                print(json.dumps({"ok": False, "error": "voicepack add needs <name> <wav> --text <transcript>"}))
+                sys.exit(1)
+            out = add(models, args.name, args.wav, args.text or "")
+            print(json.dumps(out, indent=2))
+            if not out.get("ok"):
                 sys.exit(1)
     else:
         serve()

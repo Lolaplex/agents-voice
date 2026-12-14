@@ -294,7 +294,7 @@ def models_dir_default() -> Path:
 
 
 def resolve_models_dir(config: VoiceConfig) -> Optional[Path]:
-    raw = (config.models_dir or "").strip()
+    raw = os.environ.get("AGENTS_VOICE_MODELS_DIR", "").strip() or (config.models_dir or "").strip()
     return Path(raw).expanduser() if raw else models_dir_default()
 
 

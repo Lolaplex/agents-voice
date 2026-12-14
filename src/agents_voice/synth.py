@@ -57,7 +57,7 @@ def prepare(
     cfg.provider = chosen
     cfg.model = (model or "").strip() or cfg.model
     cfg.voice = (voice or "").strip() or cfg.voice
-    if chosen not in ("custom", "sherpa") and not cfg.get_key(chosen):
+    if chosen not in ("custom", "sherpa", "qwentts") and not cfg.get_key(chosen):
         raise VoiceUnavailable(f"The voice provider '{chosen}' has no API key")
     return cfg
 
@@ -92,6 +92,16 @@ def synthesize(
         audio = synthesize_local(
             clean, models, pack=cfg.model or "tts-melo", sid=sid,
             speed=cfg.speed, voicepack=voicepack)
+    elif cfg.provider == "qwentts":
+        from .config import resolve_models_dir
+        from .qwentts import synthesize_qwentts
+
+        models = resolve_models_dir(cfg)
+        if models is None:
+            raise VoiceUnavailable(
+                "models_dir is not configured (agents-voice models fetch tts-qwentts)")
+        audio = synthesize_qwentts(
+            clean, models, voice=cfg.voice, base_url=cfg.base_url, model=cfg.model)
     elif cfg.provider == "azure":
         audio = synthesize_azure(clean, cfg)
     elif cfg.provider == "gemini":

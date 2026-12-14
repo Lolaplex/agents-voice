@@ -2,10 +2,13 @@
 
 A voicepack is just ``<models_dir>/voicepacks/<name>/prompt.wav`` +
 ``prompt.txt`` — the reference audio and its exact transcript. No
-training run: zipvoice reads the pair at synth time. People make their
-own by recording a few seconds (``agents-ears capture`` works for that)
-and writing what they said. prompt.txt must match prompt.wav exactly —
-mismatched text degrades the clone, not the error message.
+training run: zipvoice reads the pair at synth time, and the qwentts
+lane additionally stores ``ref.spk`` + ``ref.rvq`` latents (extracted
+by ``qwen-codec`` at add time) for its server-side voice registry.
+People make their own by recording a few seconds (``agents-ears
+capture`` works for that) and writing what they said. prompt.txt must
+match prompt.wav exactly — mismatched text degrades the clone, not the
+error message.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ def list_packs(models_dir: Path) -> dict:
         out[d.name] = {
             "prompt_wav": (d / "prompt.wav").is_file(),
             "prompt_txt": (d / "prompt.txt").is_file(),
+            "qwentts_latents": (d / "ref.spk").is_file() and (d / "ref.rvq").is_file(),
         }
     return out
 
@@ -48,7 +52,17 @@ def add(models_dir: Path, name: str, wav: Path, text: str) -> dict:
     data = wav.read_bytes()
     (d / "prompt.wav").write_bytes(data)
     (d / "prompt.txt").write_text(text, encoding="utf-8")
-    return {"ok": True, "name": name, "path": str(d), "bytes": len(data)}
+    result = {"ok": True, "name": name, "path": str(d), "bytes": len(data)}
+    # best-effort: qwentts latents (ref.spk + ref.rvq) when the GGML lane
+    # is installed — the pack then serves sherpa AND qwentts.
+    try:
+        from .qwentts import extract_latents
+
+        lat = extract_latents(Path(models_dir), d)
+        result["qwentts_latents"] = lat
+    except Exception as e:  # noqa: BLE001 — lane absent is fine, sherpa still works
+        result["qwentts_latents"] = {"ok": False, "error": str(e)}
+    return result
 
 
 def resolve(models_dir: Path, name: str):

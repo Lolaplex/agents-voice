@@ -83,7 +83,10 @@ class TestVoicepacks(unittest.TestCase):
             self.assertTrue(out["ok"])
             self.assertEqual(out["name"], "my-voice")
             packs = list_packs(root)
-            self.assertEqual(packs["my-voice"], {"prompt_wav": True, "prompt_txt": True})
+            self.assertEqual(
+                packs["my-voice"],
+                {"prompt_wav": True, "prompt_txt": True, "qwentts_latents": False},
+            )
             text, samples, sr = resolve(root, "my-voice")
             self.assertEqual(text, "hello world")
             self.assertEqual(sr, 22050)

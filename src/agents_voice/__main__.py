@@ -85,7 +85,7 @@ def help_json() -> dict:
                     {
                         "text": {**s, "description": "The text to speak"},
                         "wait": {**b, "description": "Wait until audio finishes playing"},
-                        "provider": {**s, "description": "Provider override (openrouter, openai, gemini, elevenlabs, azure, custom, sherpa, qwentts)"},
+                        "provider": {**s, "description": "Provider override (openrouter, openai, gemini, elevenlabs, azure, custom, sherpa, qwentts, llbspeak)"},
                         "model": {**s, "description": "Model override"},
                         "voice": {**s, "description": "Voice override"},
                     },
@@ -148,7 +148,7 @@ def _build_parser() -> argparse.ArgumentParser:
     speak_p = subparsers.add_parser("speak", help="Speak text directly")
     speak_p.add_argument("text", nargs="+", help="The text to speak")
     speak_p.add_argument("--wait", action="store_true", help="Wait until audio finishes playing")
-    speak_p.add_argument("--provider", help="Override provider (openrouter, openai, gemini, elevenlabs, azure, custom, sherpa, qwentts)")
+    speak_p.add_argument("--provider", help="Override provider (openrouter, openai, gemini, elevenlabs, azure, custom, sherpa, qwentts, llbspeak)")
     speak_p.add_argument("--model", help="Override model (e.g. openai/gpt-4o-mini-tts, elevenlabs/eleven-v4-turbo)")
     speak_p.add_argument("--voice", help="Override voice (e.g. marin, cedar, Kore, de-DE-Seraphina:DragonHDLatestNeural)")
 

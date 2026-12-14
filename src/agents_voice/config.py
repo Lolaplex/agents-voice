@@ -122,6 +122,12 @@ PROVIDER_DEFAULTS = {
         "region": "",
         "base_url": "http://127.0.0.1:8881/v1",
     },
+    "llbspeak": {
+        "model": "qwen3-tts-gguf",
+        "voice": "",
+        "region": "",
+        "base_url": "",
+    },
 }
 
 DEFAULT_INSTRUCTIONS = (

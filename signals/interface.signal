@@ -1,0 +1,7 @@
+name: interface
+kind: inferred
+shape: categorical
+face: in
+membrane: false
+note: a wire/protocol surface changed shape or gained a transport —
+  e.g. a provider speaking a second protocol over the same artifacts.

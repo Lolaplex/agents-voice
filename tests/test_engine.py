@@ -21,7 +21,7 @@ class TestEngine(unittest.TestCase):
         mock_send.assert_called_once_with("Hello from test", cfg.dumbo_bridge_port)
 
     @patch("agents_voice.engine.check_dumbo_bridge_alive", return_value=False)
-    @patch("agents_voice.engine.synthesize_azure")
+    @patch("agents_voice.synth.synthesize_azure")
     @patch("agents_voice.engine.play_wav")
     def test_speak_standalone_azure(self, mock_play, mock_synth, mock_check):
         mock_synth.return_value = b"RIFFfakeaudio"
@@ -33,7 +33,7 @@ class TestEngine(unittest.TestCase):
         mock_play.assert_called_once_with(b"RIFFfakeaudio", wait=False)
 
     @patch("agents_voice.engine.check_dumbo_bridge_alive", return_value=False)
-    @patch("agents_voice.engine.synthesize_azure")
+    @patch("agents_voice.synth.synthesize_azure")
     def test_speak_inbox_mode(self, mock_synth, mock_check):
         mock_synth.return_value = b"RIFFfakeaudio"
         cfg = VoiceConfig(provider="azure", mode="inbox", hotkey="alt+v", keys={"azure": "fake-key"})

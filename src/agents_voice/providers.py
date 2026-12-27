@@ -157,8 +157,10 @@ def synthesize_openai_compatible(
         base_url = f"{base_url}/v1"
     url = f"{base_url}/audio/speech"
 
-    # Try wav first for zero-latency RAM playback, fallback to mp3 if sub-provider requires it
-    for fmt in ("wav", "mp3"):
+    # Try wav first for zero-latency RAM playback, fallback to mp3 if sub-provider requires it.
+    # Groq PlayAI TTS serves mp3 only.
+    formats = ("mp3",) if prov == "groq" else ("wav", "mp3")
+    for fmt in formats:
         payload: dict = {
             "model": model,
             "input": text.strip(),

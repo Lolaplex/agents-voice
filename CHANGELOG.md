@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `agents_voice.synth` public `synthesize()`/`status()` API returning (audio, format) for every caller, with groq provider support; `engine.speak` now delegates synthesis.
+
 ## [0.1.0] - 2026-10-21
 
 ### Added

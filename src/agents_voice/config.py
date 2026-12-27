@@ -43,6 +43,7 @@ PROVIDER_KEY_ENVS: Dict[str, Tuple[str, ...]] = {
     "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
     "elevenlabs": ("ELEVENLABS_API_KEY", "XI_API_KEY"),
     "custom": ("CUSTOM_TTS_KEY", "OPENAI_API_KEY"),
+    "groq": ("GROQ_API_KEY",),
 }
 
 
@@ -102,6 +103,12 @@ PROVIDER_DEFAULTS = {
         "voice": "af_heart",
         "region": "",
         "base_url": "http://127.0.0.1:8880/v1",
+    },
+    "groq": {
+        "model": "playai-tts",
+        "voice": "Fritz-PlayAI",
+        "region": "",
+        "base_url": "https://api.groq.com/openai/v1",
     },
 }
 

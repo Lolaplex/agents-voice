@@ -1,0 +1,6 @@
+name: belief
+kind: inferred
+shape: categorical
+face: in
+membrane: false
+note: a corrected or newly-formed belief about the domain (vs. observation = raw measured fact)

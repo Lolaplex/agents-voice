@@ -110,6 +110,24 @@ PROVIDER_DEFAULTS = {
         "region": "",
         "base_url": "https://api.groq.com/openai/v1",
     },
+    "sherpa": {
+        "model": "tts-melo",
+        "voice": "0",
+        "region": "",
+        "base_url": "",
+    },
+    "qwentts": {
+        "model": "qwen3-tts-gguf",
+        "voice": "",
+        "region": "",
+        "base_url": "http://127.0.0.1:8881/v1",
+    },
+    "llbspeak": {
+        "model": "qwen3-tts-gguf",
+        "voice": "",
+        "region": "",
+        "base_url": "",
+    },
 }
 
 DEFAULT_INSTRUCTIONS = (
@@ -133,6 +151,7 @@ class VoiceConfig:
     mode: str = "inbox"  # "inbox" (save + chime + hotkey play) or "direct" (immediate playback)
     hotkey: str = "alt+v"
     chime: bool = True
+    models_dir: str = ""  # sherpa pack root for provider='sherpa' (AGENTS_VOICE_MODELS_DIR overrides)
 
     @property
     def azure_key(self) -> str:
@@ -171,6 +190,7 @@ class VoiceConfig:
             "mode": self.mode,
             "hotkey": self.hotkey,
             "chime": self.chime,
+            "models_dir": self.models_dir,
         }
 
     @classmethod
@@ -205,6 +225,7 @@ class VoiceConfig:
             mode=str(data.get("mode", "inbox")).strip().lower(),
             hotkey=str(data.get("hotkey", "alt+v")).strip().lower(),
             chime=bool(data.get("chime", True)),
+            models_dir=str(data.get("models_dir", "")).strip(),
         )
 
 
@@ -264,7 +285,23 @@ def load_config() -> VoiceConfig:
     if env_base_url:
         config.base_url = env_base_url.strip()
 
+    env_models = os.environ.get("AGENTS_VOICE_MODELS_DIR")
+    if env_models:
+        config.models_dir = env_models.strip()
+
     return config
+
+
+def models_dir_default() -> Path:
+    """Host-local sherpa pack root: <host>/voice-models."""
+    if Host is not None:
+        return Host.from_env().dir / "voice-models"
+    return _fallback_host_dir() / "voice-models"
+
+
+def resolve_models_dir(config: VoiceConfig) -> Optional[Path]:
+    raw = os.environ.get("AGENTS_VOICE_MODELS_DIR", "").strip() or (config.models_dir or "").strip()
+    return Path(raw).expanduser() if raw else models_dir_default()
 
 
 def save_config(

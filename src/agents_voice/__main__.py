@@ -85,7 +85,7 @@ def help_json() -> dict:
                     {
                         "text": {**s, "description": "The text to speak"},
                         "wait": {**b, "description": "Wait until audio finishes playing"},
-                        "provider": {**s, "description": "Provider override (openrouter, openai, gemini, elevenlabs, azure, custom)"},
+                        "provider": {**s, "description": "Provider override (openrouter, openai, gemini, elevenlabs, azure, custom, sherpa, qwentts, llbspeak)"},
                         "model": {**s, "description": "Model override"},
                         "voice": {**s, "description": "Voice override"},
                     },
@@ -116,6 +116,18 @@ def help_json() -> dict:
                 "mutating",
                 host_local=True,
             ),
+            "models": _cmd(
+                "agents-voice models [list|fetch] [tts-melo|tts-kokoro-en|tts-zipvoice|vocoder|lexicon-en|tts-qwentts|all]",
+                "Local TTS pack registry — fetch pinned sherpa-onnx/GGUF assets into models_dir",
+                "mutating",
+                host_local=True,
+            ),
+            "voicepack": _cmd(
+                "agents-voice voicepack [list|add] [name] [wav] [--text TRANSCRIPT]",
+                "Cached voice clones — prompt.wav + prompt.txt per name (no training; zipvoice zero-shot, qwentts latents when installed)",
+                "mutating",
+                host_local=True,
+            ),
         },
         "flags": ["--help-json"],
     }
@@ -136,7 +148,7 @@ def _build_parser() -> argparse.ArgumentParser:
     speak_p = subparsers.add_parser("speak", help="Speak text directly")
     speak_p.add_argument("text", nargs="+", help="The text to speak")
     speak_p.add_argument("--wait", action="store_true", help="Wait until audio finishes playing")
-    speak_p.add_argument("--provider", help="Override provider (openrouter, openai, gemini, elevenlabs, azure, custom)")
+    speak_p.add_argument("--provider", help="Override provider (openrouter, openai, gemini, elevenlabs, azure, custom, sherpa, qwentts, llbspeak)")
     speak_p.add_argument("--model", help="Override model (e.g. openai/gpt-4o-mini-tts, elevenlabs/eleven-v4-turbo)")
     speak_p.add_argument("--voice", help="Override voice (e.g. marin, cedar, Kore, de-DE-Seraphina:DragonHDLatestNeural)")
 
@@ -186,6 +198,18 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # test
     subparsers.add_parser("test", help="Play a quick test speech sample")
+
+    # models (local TTS pack registry)
+    models_p = subparsers.add_parser("models", help="Local TTS pack registry (list/fetch)")
+    models_p.add_argument("action", nargs="?", choices=["list", "fetch"], default="list")
+    models_p.add_argument("pack", nargs="?", default="all", help="pack name or 'all'")
+
+    # voicepack (cached zero-shot voice clones)
+    vp_p = subparsers.add_parser("voicepack", help="Cached voice clones (prompt.wav + prompt.txt)")
+    vp_p.add_argument("action", nargs="?", choices=["list", "add"], default="list")
+    vp_p.add_argument("name", nargs="?", help="voicepack name")
+    vp_p.add_argument("wav", nargs="?", help="reference wav for 'add'")
+    vp_p.add_argument("--text", help="exact transcript of the reference wav (required for 'add')")
 
     return parser
 
@@ -255,6 +279,38 @@ def main() -> None:
         print("Spreche Testphrase...")
         res = speak("agents-voice ist bereit.", wait=True)
         print(res)
+    elif args.subcommand == "models":
+        import sys
+
+        from .config import load_config, resolve_models_dir
+        from .models import PACKS, fetch, list_packs
+
+        models = resolve_models_dir(load_config())
+        if args.action == "list":
+            print(json.dumps({"ok": True, "models_dir": str(models), "packs": list_packs(models)}, indent=2))
+        else:
+            names = list(PACKS) if args.pack == "all" else [args.pack]
+            out = {n: fetch(n, models) for n in names}
+            print(json.dumps(out, indent=2))
+            if not all(v.get("ok") for v in out.values()):
+                sys.exit(1)
+    elif args.subcommand == "voicepack":
+        import sys
+
+        from .config import load_config, resolve_models_dir
+        from .voicepacks import add, list_packs
+
+        models = resolve_models_dir(load_config())
+        if args.action == "list":
+            print(json.dumps({"ok": True, "voicepacks": list_packs(models)}, indent=2))
+        else:
+            if not args.name or not args.wav:
+                print(json.dumps({"ok": False, "error": "voicepack add needs <name> <wav> --text <transcript>"}))
+                sys.exit(1)
+            out = add(models, args.name, args.wav, args.text or "")
+            print(json.dumps(out, indent=2))
+            if not out.get("ok"):
+                sys.exit(1)
     else:
         serve()
 

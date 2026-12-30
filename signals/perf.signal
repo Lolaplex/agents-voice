@@ -1,0 +1,6 @@
+name: perf
+kind: inferred
+shape: categorical
+face: in
+membrane: false
+note: a measured latency/throughput claim — cite the bench and the tree it ran on
